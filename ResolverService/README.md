@@ -65,6 +65,16 @@ El límite global es 5 GiB y el límite por pista 256 MiB. Al superar el global 
 AUDIO_CACHE_MAX_BYTES=0
 ```
 
+### Player clients de YouTube
+
+`yt-dlp` pide los formatos con los clientes de `YTDLP_PLAYER_CLIENTS` (por defecto `android_vr,android_music,default`) en resolución, descarga a caché, búsqueda y radio. YouTube pasa periódicamente clientes a SABR-only: dejan de entregar URL de formato y las pistas no cacheadas fallan con `422` (en `yt-dlp`: `Requested format is not available`) mientras las cacheadas siguen sonando. Para reaccionar sin recompilar, prueba clientes con `yt-dlp` dentro de la imagen, cambia la variable en `ResolverService/.env` y recrea el contenedor:
+
+```dotenv
+YTDLP_PLAYER_CLIENTS=android_vr,android_music,default
+```
+
+Solo se aceptan nombres de cliente (`[a-z0-9_]`, con `-` delante para excluir uno); cualquier otra cosa impide arrancar. Si ningún cliente funciona, actualiza `yt-dlp` en `requirements.txt` y reconstruye la imagen. La prueba `pytest -m network` resuelve un vídeo real y detecta esta rotura (excluida por defecto porque contacta YouTube).
+
 En local el volumen vive en Docker Desktop; en un VPS vive en su almacenamiento Docker. `docker compose down` lo conserva y `docker compose down --volumes` lo elimina.
 
 ## Configurar DiegoMusic
