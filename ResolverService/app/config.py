@@ -3,10 +3,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
+from typing import Final
 from urllib.parse import urlsplit
 
 
 _TRUE_VALUES = frozenset({"true", "1", "yes"})
+# YouTube rompe clientes periódicamente (SABR-only): estos entregaban M4A en 2026-11.
+DEFAULT_YTDLP_PLAYER_CLIENTS: Final = ("android_vr", "android_music", "default")
+# Solo nombres de cliente (con `-` opcional para excluir); impide colar otros extractor-args.
+_PLAYER_CLIENT_PATTERN: Final = re.compile(r"^-?[a-z0-9_]+$")
+
+
+def ytdlp_extractor_args(player_clients: tuple[str, ...]) -> str:
+    return "youtube:player_client=" + ",".join(player_clients)
 
 
 class ConfigurationError(RuntimeError):
@@ -23,6 +33,7 @@ class Settings:
     ytdlp_binary: str = "yt-dlp"
     ffmpeg_binary: str = "ffmpeg"
     cookies_file: Path | None = None
+    ytdlp_player_clients: tuple[str, ...] = DEFAULT_YTDLP_PLAYER_CLIENTS
     resolution_cache_max_entries: int = 500
     resolution_cache_ttl_seconds: int = 10_800
     resolution_cache_safety_margin_seconds: int = 300
@@ -47,6 +58,10 @@ class Settings:
             raise ConfigurationError("Los timeouts deben ser positivos.")
         if self.cookies_file is not None and not self.cookies_file.is_file():
             raise ConfigurationError("YTDLP_COOKIES_FILE no apunta a un archivo legible.")
+        if not self.ytdlp_player_clients or not all(
+            _PLAYER_CLIENT_PATTERN.match(client) for client in self.ytdlp_player_clients
+        ):
+            raise ConfigurationError("YTDLP_PLAYER_CLIENTS debe ser una lista de clientes separados por comas.")
         if not 0 <= self.resolution_cache_max_entries <= 10_000:
             raise ConfigurationError("RESOLUTION_CACHE_MAX_ENTRIES debe estar entre 0 y 10000.")
         if not 60 <= self.resolution_cache_ttl_seconds <= 21_600:
@@ -64,6 +79,10 @@ class Settings:
 
         object.__setattr__(self, "public_base_url", self.public_base_url.rstrip("/"))
 
+    @property
+    def ytdlp_extractor_args(self) -> str:
+        return ytdlp_extractor_args(self.ytdlp_player_clients)
+
     @classmethod
     def from_environment(cls) -> "Settings":
         token = os.getenv("DIEGOMUSIC_API_TOKEN", "")
@@ -71,6 +90,9 @@ class Settings:
         cookies_value = os.getenv("YTDLP_COOKIES_FILE", "").strip()
         audio_cache_value = os.getenv("AUDIO_CACHE_DIR", "/var/cache/diegomusic").strip()
         seed_demo_data = os.getenv("SEED_DEMO_DATA", "").strip().lower() in _TRUE_VALUES
+        player_clients = tuple(
+            client.strip() for client in os.getenv("YTDLP_PLAYER_CLIENTS", "").split(",") if client.strip()
+        ) or DEFAULT_YTDLP_PLAYER_CLIENTS
 
         try:
             ttl = int(os.getenv("SESSION_TTL_SECONDS", "14400"))
@@ -95,6 +117,7 @@ class Settings:
             ytdlp_binary=os.getenv("YTDLP_BINARY", "yt-dlp"),
             ffmpeg_binary=os.getenv("FFMPEG_BINARY", "ffmpeg"),
             cookies_file=Path(cookies_value) if cookies_value else None,
+            ytdlp_player_clients=player_clients,
             resolution_cache_max_entries=resolution_entries,
             resolution_cache_ttl_seconds=resolution_ttl,
             resolution_cache_safety_margin_seconds=resolution_margin,

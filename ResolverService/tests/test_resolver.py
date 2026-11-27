@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timezone
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -30,7 +31,35 @@ def test_arguments_use_fixed_youtube_url_and_no_shell(resolver: YTDLPResolver) -
     assert "--no-cache-dir" in arguments
     assert "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[ext=m4a]" in arguments
     assert "--extractor-args" in arguments
-    assert "youtube:player_client=ios,web,mweb,web_embedded" in arguments
+    # Regresión: ios/web/mweb/web_embedded quedaron SABR-only en 2026-11 y ya no dan URL.
+    assert "youtube:player_client=android_vr,android_music,default" in arguments
+
+
+@pytest.mark.asyncio
+async def test_every_ytdlp_call_uses_player_clients_from_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    info = {
+        "url": "https://rr1.googlevideo.com/videoplayback?expire=1893456000",
+        "ext": "m4a",
+        "acodec": "mp4a.40.2",
+        "vcodec": "none",
+    }
+    ytdlp = fake_ytdlp(tmp_path, payload=None, stdout=json.dumps(info))
+    monkeypatch.setenv("DIEGOMUSIC_API_TOKEN", "test-token-with-at-least-thirty-two-characters")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://audio.example.test")
+    monkeypatch.setenv("YTDLP_BINARY", str(ytdlp.path))
+    monkeypatch.setenv("YTDLP_PLAYER_CLIENTS", " tv , -web ")
+    resolver = YTDLPResolver(Settings.from_environment())
+
+    await resolver.resolve("M7lc1UVf-VE")
+    await resolver.search("coldplay", limit=1)
+    await resolver.radio("M7lc1UVf-VE", limit=1)
+
+    assert len(ytdlp.calls) == 3
+    for arguments in ytdlp.calls:
+        index = arguments.index("--extractor-args")
+        assert arguments[index + 1] == "youtube:player_client=tv,-web"
 
 
 def test_parse_info_accepts_audio_only_m4a(resolver: YTDLPResolver) -> None:
@@ -290,3 +319,26 @@ async def test_radio_oserror_raises_audio_resolution_error() -> None:
 
     with pytest.raises(AudioResolutionError, match="No se pudo generar la radio."):
         await resolver.radio("M7lc1UVf-VE")
+
+
+@pytest.mark.network
+@pytest.mark.asyncio
+async def test_real_video_resolves_to_googlevideo_m4a() -> None:
+    """Detecta cuándo YouTube rompe los player clients. Opt-in: `pytest -m network`."""
+    resolver = YTDLPResolver(
+        Settings(
+            api_token="test-token-with-at-least-thirty-two-characters",
+            public_base_url="https://audio.example.test",
+            resolve_timeout_seconds=90,
+        )
+    )
+
+    audio = await resolver.resolve("dQw4w9WgXcQ")
+
+    assert audio.upstream_url is not None
+    assert (urlsplit(audio.upstream_url).hostname or "").endswith(".googlevideo.com")
+    assert audio.content_type == "audio/mp4"
+    assert audio.download_info is not None
+    info = json.loads(audio.download_info)
+    assert info["ext"] == "m4a"
+    assert info["format_id"].split("-")[0] in {"139", "140", "141"}

@@ -79,3 +79,43 @@ def test_seed_demo_data_defaults_to_disabled(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.delenv("SEED_DEMO_DATA", raising=False)
 
     assert Settings.from_environment().seed_demo_data is False
+
+
+@pytest.mark.parametrize("value", [None, "", " , "])
+def test_player_clients_default_to_known_working_list(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.setenv("DIEGOMUSIC_API_TOKEN", "test-token-with-at-least-thirty-two-characters")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://audio.example.test")
+    if value is None:
+        monkeypatch.delenv("YTDLP_PLAYER_CLIENTS", raising=False)
+    else:
+        monkeypatch.setenv("YTDLP_PLAYER_CLIENTS", value)
+
+    settings = Settings.from_environment()
+
+    assert settings.ytdlp_player_clients == ("android_vr", "android_music", "default")
+    assert settings.ytdlp_extractor_args == "youtube:player_client=android_vr,android_music,default"
+
+
+def test_player_clients_are_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DIEGOMUSIC_API_TOKEN", "test-token-with-at-least-thirty-two-characters")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://audio.example.test")
+    monkeypatch.setenv("YTDLP_PLAYER_CLIENTS", "tv_simply, default,-web")
+
+    assert Settings.from_environment().ytdlp_extractor_args == "youtube:player_client=tv_simply,default,-web"
+
+
+@pytest.mark.parametrize(
+    "value", ["web;po_token=x", "youtube:player_client=web", "web skip", "Web", "--cookies"]
+)
+def test_player_clients_reject_anything_but_client_names(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("DIEGOMUSIC_API_TOKEN", "test-token-with-at-least-thirty-two-characters")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://audio.example.test")
+    monkeypatch.setenv("YTDLP_PLAYER_CLIENTS", value)
+
+    with pytest.raises(ConfigurationError, match="YTDLP_PLAYER_CLIENTS") as error:
+        Settings.from_environment()
+    assert value not in str(error.value)

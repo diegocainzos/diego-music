@@ -10,6 +10,7 @@ import shutil
 import tempfile
 from typing import Final
 
+from .config import DEFAULT_YTDLP_PLAYER_CLIENTS, ytdlp_extractor_args
 from .resolver import ResolvedAudio
 
 
@@ -28,6 +29,7 @@ class PersistentAudioCache:
         ffmpeg_binary: str = "ffmpeg",
         ytdlp_binary: str = "yt-dlp",
         cookies_file: Path | None = None,
+        player_clients: tuple[str, ...] = DEFAULT_YTDLP_PLAYER_CLIENTS,
         info_directory: Path | None = None,
         max_concurrent_downloads: int = 2,
     ) -> None:
@@ -39,6 +41,7 @@ class PersistentAudioCache:
         self.ffmpeg_binary = shutil.which(ffmpeg_binary) or ffmpeg_binary
         self.ytdlp_binary = ytdlp_binary
         self.cookies_file = cookies_file
+        self.extractor_args = ytdlp_extractor_args(player_clients)
         self.info_directory = Path(tempfile.gettempdir()) if info_directory is None else info_directory
         self._download_slots = asyncio.Semaphore(max_concurrent_downloads)
         self._downloads: dict[str, asyncio.Task[None]] = {}
@@ -177,7 +180,7 @@ class PersistentAudioCache:
             "-f",
             "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[ext=m4a]",
             "--extractor-args",
-            "youtube:player_client=ios,web,mweb,web_embedded",
+            self.extractor_args,
         ]
         if self.cookies_file is not None:
             command.extend(["--cookies", str(self.cookies_file)])

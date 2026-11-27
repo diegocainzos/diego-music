@@ -83,6 +83,7 @@ def create_app(
         ffmpeg_binary=service_settings.ffmpeg_binary,
         ytdlp_binary=service_settings.ytdlp_binary,
         cookies_file=service_settings.cookies_file,
+        player_clients=service_settings.ytdlp_player_clients,
     )
     artist_cache = ArtistCache(
         max_entries=service_settings.artist_cache_max_entries,

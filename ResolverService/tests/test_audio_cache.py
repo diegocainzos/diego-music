@@ -352,3 +352,15 @@ async def test_max_concurrent_downloads_limits_parallel_runs(tmp_path: Path) -> 
     assert len(ytdlp.calls) == 4
     for vid in video_ids:
         assert await cache.get(vid) is not None
+
+
+def test_download_without_info_uses_configured_player_clients(tmp_path: Path) -> None:
+    default = PersistentAudioCache(tmp_path, max_bytes=1, max_file_bytes=1)
+    custom = PersistentAudioCache(tmp_path, max_bytes=1, max_file_bytes=1, player_clients=("tv", "-web"))
+
+    for cache, expected in (
+        (default, "youtube:player_client=android_vr,android_music,default"),
+        (custom, "youtube:player_client=tv,-web"),
+    ):
+        command = cache._ytdlp_command("M7lc1UVf-VE", tmp_path / "out.%(ext)s")
+        assert command[command.index("--extractor-args") + 1] == expected
