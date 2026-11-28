@@ -63,7 +63,7 @@ Si un secreto aparece accidentalmente en una salida o artefacto, detener el trab
 
 - La caché de búsqueda (`SearchCache`) es un actor Swift en memoria con TTL de 24h y normalización de texto para deduplicar búsquedas.
 - La caché de resolución es temporal, LRU, limitada y nunca puede superar la expiración upstream menos su margen de seguridad.
-- La caché de artistas en el servidor (`ArtistCache`) mantiene perfiles y éxitos en memoria LRU en FastAPI (`ARTIST_CACHE_MAX_ENTRIES=1000`, `ARTIST_CACHE_TTL_SECONDS=86400`).
+- La caché de artistas en el servidor (`TTLCache`, la misma clase LRU+TTL que usan la radio y la resolución) mantiene perfiles y éxitos en memoria en FastAPI, con single-flight (`ARTIST_CACHE_MAX_ENTRIES=1000`, `ARTIST_CACHE_TTL_SECONDS=86400`).
 - Las solicitudes simultáneas para un mismo `videoId` deben usar single-flight.
 - La caché M4A persistente solo puede escribir en el volumen `audio_cache`.
 - Las descargas usan únicamente `yt-dlp` y deben usar archivos temporales, validación de tamaño (descartar vacíos o mayores que `min(AUDIO_CACHE_MAX_FILE_BYTES, AUDIO_CACHE_MAX_BYTES)`) y renombrado atómico.

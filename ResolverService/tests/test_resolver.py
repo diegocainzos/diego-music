@@ -10,7 +10,7 @@ import pytest
 from app.config import Settings
 from app.models import ArtistDetailResponse
 from app.resolver import AudioResolutionError, YTDLPResolver
-from fake_binaries import fake_ytdlp
+from fake_binaries import fake_ytdlp, process_exists
 
 
 @pytest.fixture
@@ -23,16 +23,25 @@ def resolver() -> YTDLPResolver:
     )
 
 
-def test_arguments_use_fixed_youtube_url_and_no_shell(resolver: YTDLPResolver) -> None:
-    arguments = resolver._arguments("M7lc1UVf-VE")
+@pytest.mark.asyncio
+async def test_every_ytdlp_call_ends_with_fixed_target_after_double_dash(tmp_path: Path) -> None:
+    ytdlp = fake_ytdlp(tmp_path, payload=None, stdout="{}")
+    resolver = resolver_using(ytdlp.path)
 
-    assert arguments[-2:] == ["--", "https://www.youtube.com/watch?v=M7lc1UVf-VE"]
-    assert "--no-playlist" in arguments
-    assert "--no-cache-dir" in arguments
-    assert "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[ext=m4a]" in arguments
-    assert "--extractor-args" in arguments
+    with pytest.raises(AudioResolutionError):
+        await resolver.resolve("M7lc1UVf-VE")  # "{}" no es una pista válida; solo interesan los argumentos
+    await resolver.search("-coldplay", limit=1)
+    await resolver.radio("M7lc1UVf-VE", limit=1)
+
+    resolve_args, search_args, radio_args = ytdlp.calls
+    assert resolve_args[-2:] == ["--", "https://www.youtube.com/watch?v=M7lc1UVf-VE"]
+    assert search_args[-2:] == ["--", "ytsearch1:-coldplay"]
+    assert radio_args[-2:] == ["--", "https://www.youtube.com/watch?v=M7lc1UVf-VE&list=RDM7lc1UVf-VE"]
+    assert "--no-playlist" in resolve_args
+    assert "--no-cache-dir" in resolve_args
+    assert "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[ext=m4a]" in resolve_args
     # Regresión: ios/web/mweb/web_embedded quedaron SABR-only en 2026-11 y ya no dan URL.
-    assert "youtube:player_client=android_vr,android_music,default" in arguments
+    assert "youtube:player_client=android_vr,android_music,default" in resolve_args
 
 
 @pytest.mark.asyncio
@@ -305,6 +314,24 @@ async def test_radio_timeout_raises_audio_resolution_error(tmp_path: Path) -> No
 
     with pytest.raises(AudioResolutionError, match="No se pudo generar la radio."):
         await resolver.radio("M7lc1UVf-VE")
+
+
+@pytest.mark.asyncio
+async def test_search_timeout_kills_ytdlp(tmp_path: Path) -> None:
+    slow_ytdlp = fake_ytdlp(tmp_path, payload=None, sleep=5)
+    resolver = YTDLPResolver(
+        Settings(
+            api_token="test-token-with-at-least-thirty-two-characters",
+            public_base_url="https://audio.example.test",
+            ytdlp_binary=str(slow_ytdlp.path),
+            resolve_timeout_seconds=0.5,
+        )
+    )
+
+    with pytest.raises(AudioResolutionError, match="búsqueda alternativa"):
+        await resolver.search("coldplay")
+    assert slow_ytdlp.pid is not None
+    assert not process_exists(slow_ytdlp.pid)  # antes la búsqueda dejaba el proceso vivo tras el timeout
 
 
 @pytest.mark.asyncio

@@ -95,7 +95,6 @@ def test_player_clients_default_to_known_working_list(
     settings = Settings.from_environment()
 
     assert settings.ytdlp_player_clients == ("android_vr", "android_music", "default")
-    assert settings.ytdlp_extractor_args == "youtube:player_client=android_vr,android_music,default"
 
 
 def test_player_clients_are_configurable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -103,7 +102,7 @@ def test_player_clients_are_configurable(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://audio.example.test")
     monkeypatch.setenv("YTDLP_PLAYER_CLIENTS", "tv_simply, default,-web")
 
-    assert Settings.from_environment().ytdlp_extractor_args == "youtube:player_client=tv_simply,default,-web"
+    assert Settings.from_environment().ytdlp_player_clients == ("tv_simply", "default", "-web")
 
 
 @pytest.mark.parametrize(

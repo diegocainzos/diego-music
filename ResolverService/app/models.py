@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Final
+
 from pydantic import BaseModel, ConfigDict, Field
+
+# Única definición de un videoId válido (petición, ruta de radio, entradas de Mix y caché en disco).
+VIDEO_ID_PATTERN: Final = r"^[A-Za-z0-9_-]{11}$"
 
 
 class ResolveRequest(BaseModel):
@@ -11,7 +16,7 @@ class ResolveRequest(BaseModel):
         alias="videoId",
         min_length=11,
         max_length=11,
-        pattern=r"^[A-Za-z0-9_-]{11}$",
+        pattern=VIDEO_ID_PATTERN,
     )
 
 

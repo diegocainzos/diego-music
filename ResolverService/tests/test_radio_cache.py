@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from app.radio_cache import RadioCache
+from app.ttl_cache import TTLCache
 from test_api import RadioResolver, authorization, settings
 
 
@@ -39,10 +39,10 @@ class Clock:
 
 def test_segunda_peticion_desde_cache() -> None:
     async def scenario() -> None:
-        cache = RadioCache(max_entries=10, ttl_seconds=60)
+        cache = TTLCache(max_entries=10, ttl_seconds=60)
         fetch = CountingFetch(ITEMS)
-        first = await cache.get("M7lc1UVf-VE", fetch)
-        second = await cache.get("M7lc1UVf-VE", fetch)
+        first = await cache.get_or_load("M7lc1UVf-VE", fetch)
+        second = await cache.get_or_load("M7lc1UVf-VE", fetch)
         assert first == ITEMS
         assert second == ITEMS
         assert fetch.calls == 1
@@ -52,9 +52,9 @@ def test_segunda_peticion_desde_cache() -> None:
 
 def test_peticiones_simultaneas_una_sola_extraccion() -> None:
     async def scenario() -> None:
-        cache = RadioCache(max_entries=10, ttl_seconds=60)
+        cache = TTLCache(max_entries=10, ttl_seconds=60)
         fetch = CountingFetch(ITEMS, delay=0.05)
-        results = await asyncio.gather(*(cache.get("M7lc1UVf-VE", fetch) for _ in range(5)))
+        results = await asyncio.gather(*(cache.get_or_load("M7lc1UVf-VE", fetch) for _ in range(5)))
         assert results == [ITEMS] * 5
         assert fetch.calls == 1
 
@@ -64,14 +64,14 @@ def test_peticiones_simultaneas_una_sola_extraccion() -> None:
 def test_caducidad_vuelve_a_extraer() -> None:
     async def scenario() -> None:
         clock = Clock()
-        cache = RadioCache(max_entries=10, ttl_seconds=10, clock=clock)
+        cache = TTLCache(max_entries=10, ttl_seconds=10, clock=clock)
         fetch = CountingFetch(ITEMS)
-        await cache.get("M7lc1UVf-VE", fetch)
+        await cache.get_or_load("M7lc1UVf-VE", fetch)
         clock.now += timedelta(seconds=5)
-        await cache.get("M7lc1UVf-VE", fetch)
+        await cache.get_or_load("M7lc1UVf-VE", fetch)
         assert fetch.calls == 1
         clock.now += timedelta(seconds=10)
-        assert await cache.get("M7lc1UVf-VE", fetch) == ITEMS
+        assert await cache.get_or_load("M7lc1UVf-VE", fetch) == ITEMS
         assert fetch.calls == 2
 
     asyncio.run(scenario())
@@ -79,17 +79,17 @@ def test_caducidad_vuelve_a_extraer() -> None:
 
 def test_fallo_no_cacheado_y_propaga_a_todos() -> None:
     async def scenario() -> None:
-        cache = RadioCache(max_entries=10, ttl_seconds=60)
+        cache = TTLCache(max_entries=10, ttl_seconds=60)
         failing = CountingFetch(RuntimeError("boom"), delay=0.05)
         results = await asyncio.gather(
-            *(cache.get("M7lc1UVf-VE", failing) for _ in range(3)), return_exceptions=True
+            *(cache.get_or_load("M7lc1UVf-VE", failing) for _ in range(3)), return_exceptions=True
         )
         assert failing.calls == 1
         assert len(results) == 3
         assert all(isinstance(r, RuntimeError) for r in results)
 
         ok = CountingFetch(ITEMS)
-        assert await cache.get("M7lc1UVf-VE", ok) == ITEMS
+        assert await cache.get_or_load("M7lc1UVf-VE", ok) == ITEMS
         assert ok.calls == 1
 
     asyncio.run(scenario())
@@ -97,10 +97,10 @@ def test_fallo_no_cacheado_y_propaga_a_todos() -> None:
 
 def test_fallo_no_cacheado_lista_vacia() -> None:
     async def scenario() -> None:
-        cache = RadioCache(max_entries=10, ttl_seconds=60)
+        cache = TTLCache(max_entries=10, ttl_seconds=60)
         empty = CountingFetch([])
-        assert await cache.get("M7lc1UVf-VE", empty) == []
-        assert await cache.get("M7lc1UVf-VE", empty) == []
+        assert await cache.get_or_load("M7lc1UVf-VE", empty) == []
+        assert await cache.get_or_load("M7lc1UVf-VE", empty) == []
         assert empty.calls == 2
 
     asyncio.run(scenario())
@@ -108,23 +108,21 @@ def test_fallo_no_cacheado_lista_vacia() -> None:
 
 def test_claves_distinguen_mayusculas() -> None:
     async def scenario() -> None:
-        cache = RadioCache(max_entries=10, ttl_seconds=60)
+        cache = TTLCache(max_entries=10, ttl_seconds=60)
         upper_items = [{"id": "22222222222", "title": "Upper"}]
         upper = CountingFetch(upper_items)
         lower = CountingFetch(ITEMS)
-        assert await cache.get("abcDEFghiJK", upper) == upper_items
-        assert await cache.get("abcdefghijk", lower) == ITEMS
+        assert await cache.get_or_load("abcDEFghiJK", upper) == upper_items
+        assert await cache.get_or_load("abcdefghijk", lower) == ITEMS
         assert upper.calls == 1
         assert lower.calls == 1
 
     asyncio.run(scenario())
 
 
-def test_create_app_expone_radio_cache_y_endpoint_usa_cache() -> None:
+def test_endpoint_radio_usa_cache() -> None:
     resolver = RadioResolver(ITEMS)
-    app = create_app(settings(), resolver=resolver)
-    assert isinstance(app.state.radio_cache, RadioCache)
-    with TestClient(app) as client:
+    with TestClient(create_app(settings(), resolver=resolver)) as client:
         first = client.get("/v1/radio/M7lc1UVf-VE", headers=authorization())
         second = client.get("/v1/radio/M7lc1UVf-VE", headers=authorization())
 
@@ -144,3 +142,19 @@ def test_endpoint_fallo_no_cacheado() -> None:
 
     assert second.json() == {"items": ITEMS}
     assert resolver.radio_calls == ["M7lc1UVf-VE", "M7lc1UVf-VE"]
+
+
+def test_lru_y_caducidad_por_entrada() -> None:
+    clock = Clock()
+    cache: TTLCache[str] = TTLCache(max_entries=2, ttl_seconds=60, clock=clock)
+    cache.set("a", "A")
+    cache.set("b", "B")
+    cache.get("a")
+    cache.set("c", "C")  # expulsa "b", el menos usado
+    assert (cache.get("a"), cache.get("b"), cache.get("c")) == ("A", None, "C")
+
+    cache.set("d", "D", expires_at=clock.now + timedelta(seconds=5))  # antes que el TTL
+    clock.now += timedelta(seconds=6)
+    assert cache.get("d") is None
+    cache.set("e", "E", expires_at=clock.now)  # ya caducada: no se guarda
+    assert cache.get("e") is None

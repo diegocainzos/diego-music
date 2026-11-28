@@ -4,17 +4,15 @@ import asyncio
 from collections.abc import Sequence
 import os
 from pathlib import Path
-import re
 import secrets
 import shutil
 import tempfile
 from typing import Final
 
-from .config import DEFAULT_YTDLP_PLAYER_CLIENTS, ytdlp_extractor_args
-from .resolver import ResolvedAudio
+from .config import DEFAULT_YTDLP_PLAYER_CLIENTS, ytdlp_source_args
+from .resolver import AUDIO_FORMAT, VIDEO_ID, ResolvedAudio
 
 
-_VIDEO_ID: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _COMMAND_TIMEOUT_SECONDS: Final[float] = 60.0
 
 
@@ -41,7 +39,7 @@ class PersistentAudioCache:
         self.ffmpeg_binary = shutil.which(ffmpeg_binary) or ffmpeg_binary
         self.ytdlp_binary = ytdlp_binary
         self.cookies_file = cookies_file
-        self.extractor_args = ytdlp_extractor_args(player_clients)
+        self.player_clients = player_clients
         self.info_directory = Path(tempfile.gettempdir()) if info_directory is None else info_directory
         self._download_slots = asyncio.Semaphore(max_concurrent_downloads)
         self._downloads: dict[str, asyncio.Task[None]] = {}
@@ -79,7 +77,9 @@ class PersistentAudioCache:
             await asyncio.to_thread(path.unlink, missing_ok=True)
             return None
         await asyncio.to_thread(path.touch)
-        return ResolvedAudio.from_cached_file(path=path, size=stat.st_size)
+        return ResolvedAudio(
+            upstream_url=None, headers={}, content_type="audio/mp4", cached_path=path, cache_status="disk"
+        )
 
     def schedule(self, video_id: str, info: bytes | None = None) -> None:
         if not self.enabled or video_id in self._downloads:
@@ -175,17 +175,12 @@ class PersistentAudioCache:
         if info_path is not None:
             return common + ["--load-info-json", str(info_path)]
 
-        command = common + [
+        return common + [
             "--no-playlist",
             "-f",
-            "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[ext=m4a]",
-            "--extractor-args",
-            self.extractor_args,
+            AUDIO_FORMAT,
+            *ytdlp_source_args(self.player_clients, self.cookies_file, f"https://www.youtube.com/watch?v={video_id}"),
         ]
-        if self.cookies_file is not None:
-            command.extend(["--cookies", str(self.cookies_file)])
-        command.extend(["--", f"https://www.youtube.com/watch?v={video_id}"])
-        return command
 
     async def _defragment(self, source: Path) -> Path | None:
         """Remux fMP4 -> MP4 progresivo; None si falla (best-effort)."""
@@ -270,7 +265,7 @@ class PersistentAudioCache:
     def _path(self, video_id: str) -> Path | None:
         if not self.enabled or self.directory is None:
             return None
-        if _VIDEO_ID.fullmatch(video_id) is None:
+        if VIDEO_ID.fullmatch(video_id) is None:
             raise ValueError("videoId no válido para caché")
         return self.directory / f"{video_id}.m4a"
 

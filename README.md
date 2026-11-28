@@ -24,7 +24,7 @@ DiegoMusic no es una aplicación oficial ni está afiliada con YouTube o Google.
   - Sincronización bidireccional en el backend de favoritos, playlists e historial de reproducción con SQLite WAL.
 - **Búsqueda optimizada y gestión de cuota**:
   - Búsqueda bajo demanda, pool de claves con rotación automática (`KeyPool`) ante errores 403 (cuota) / 429, y deduplicación con caché local (`SearchCache`).
-  - Endpoints alternativos en el VPS (`/v1/search`, `/v1/artist/{artist_id}` y `/v1/radio/{video_id}`, este último para la radio Mix) impulsados por `yt-dlp` y caché LRU de artistas (`ArtistCache`) cuando se agota la cuota oficial.
+  - Endpoints alternativos en el VPS (`/v1/search`, `/v1/artist/{artist_id}` y `/v1/radio/{video_id}`, este último para la radio Mix) impulsados por `yt-dlp` y caché LRU de artistas (`TTLCache`) cuando se agota la cuota oficial.
 - **Reproductor Atmosférico y Temas Personalizados**:
   - **Interfaz Donda**: monocromo absoluto en negro o blanco, tipografía monoespaciada y condensada en mayúsculas, tres pestañas y mini‑player flotante. Incluye podcasts de YouTube (seguir programas, reanudar episodios, velocidad, saltos de −15/+30 s y descarga) y una radio bajo demanda basada en el Mix de YouTube.
   - **Halo Circular de Progreso (`CircularHaloScrubber`)**: Carátula central recortada en disco circular perfecto encuadrada dentro de un anillo de progreso reactivo con resplandor ambiental y soporte para gestos táctiles angulares de búsqueda de tiempo.
@@ -110,7 +110,7 @@ openspec/                  Especificaciones formales, diseño y tareas (OpenSpec
 1. **Búsquedas locales (`SearchCache`)**: Actor en memoria con TTL de 24 horas y normalización de textos para deduplicar búsquedas idénticas sin consumir cuota de YouTube.
 2. **Descriptores en el cliente**: Reutilización de sesiones activas, margen de seguridad y deduplicación de peticiones simultáneas.
 3. **Resoluciones en el VPS**: Caché LRU `videoId → ResolvedAudio` (500 entradas, TTL máximo de 3 horas).
-4. **Artistas en el VPS (`ArtistCache`)**: Caché LRU en FastAPI (`ARTIST_CACHE_MAX_ENTRIES=1000`, `TTL=86400s`) para perfiles y discografía.
+4. **Artistas en el VPS (`TTLCache`)**: Caché LRU en FastAPI (`ARTIST_CACHE_MAX_ENTRIES=1000`, `TTL=86400s`) para perfiles y discografía.
 5. **Audio M4A persistente**: Descarga en segundo plano con `yt-dlp`, validación de tamaño, escritura atómica y expulsión LRU en el volumen `audio_cache` (hasta 5 GiB, máx. 256 MiB por pista).
 6. **Precarga de cola**: Precarga silenciosa del siguiente tema y reintento automático transparente ante expiración.
 

@@ -4,17 +4,14 @@ import asyncio
 from dataclasses import replace
 from contextlib import asynccontextmanager
 import hmac
-from typing import AsyncIterator
+from typing import Any, AsyncIterator
 
 import httpx
-import jwt
 from fastapi import Depends, FastAPI, HTTPException, Path, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.background import BackgroundTask
 
-from .artist_cache import ArtistCache
-from .radio_cache import RadioCache
 from .audio_cache import PersistentAudioCache
 from .config import Settings
 from .models import (
@@ -24,11 +21,14 @@ from .models import (
     ResolveRequest,
     ResolveResponse,
     SearchResponse,
+    VIDEO_ID_PATTERN,
 )
 from .resolution_cache import CachingAudioResolver
 from .resolver import AudioResolutionError, AudioResolving, YTDLPResolver
 from .sessions import SessionExpiredError, SessionNotFoundError, SessionStore
+from .ttl_cache import TTLCache
 
+from backend_app.auth import decode_user_id
 import backend_app.config as backend_config
 import backend_app.database as backend_database
 import backend_app.seed as backend_seed
@@ -85,11 +85,10 @@ def create_app(
         cookies_file=service_settings.cookies_file,
         player_clients=service_settings.ytdlp_player_clients,
     )
-    artist_cache = ArtistCache(
-        max_entries=service_settings.artist_cache_max_entries,
-        ttl_seconds=service_settings.artist_cache_ttl_seconds,
+    artist_cache: TTLCache[dict[str, Any]] = TTLCache(
+        service_settings.artist_cache_max_entries, service_settings.artist_cache_ttl_seconds
     )
-    radio_cache = RadioCache()
+    radio_cache: TTLCache[list[dict[str, Any]]] = TTLCache(max_entries=500, ttl_seconds=21_600)
     owns_upstream_client = upstream_client is None
 
     @asynccontextmanager
@@ -123,36 +122,18 @@ def create_app(
         openapi_url="/openapi.json",
         lifespan=lifespan,
     )
-    app.state.radio_cache = radio_cache
     bearer = HTTPBearer(auto_error=False)
 
     async def require_api_token(
         credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     ) -> None:
-        if credentials is None or credentials.scheme.lower() != "bearer":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Credencial no válida.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-
-        token_str = credentials.credentials
-        # 1. Comprobar si coincide con el token estático del VPS
-        if service_settings.api_token and hmac.compare_digest(token_str, service_settings.api_token):
+        # HTTPBearer ya devuelve None si falta la cabecera o el esquema no es Bearer.
+        token = credentials.credentials if credentials is not None else ""
+        # Se comparan bytes: compare_digest lanza TypeError con str no ASCII.
+        if hmac.compare_digest(token.encode(), service_settings.api_token.encode()):
             return
-
-        # 2. Comprobar si es un JWT válido de usuario autenticado
-        try:
-            payload = jwt.decode(
-                token_str,
-                backend_config.settings.SECRET_KEY,
-                algorithms=[backend_config.settings.ALGORITHM],
-            )
-            if payload.get("sub") is not None:
-                return
-        except jwt.PyJWTError:
-            pass
-
+        if decode_user_id(token) is not None:
+            return
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Credencial no válida.",
@@ -215,13 +196,9 @@ def create_app(
         if not key:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ID de artista no válido.")
 
-        if cached := artist_cache.get(key):
-            return ArtistDetailResponse(**cached)
-
         try:
-            detail_dict = await base_resolver.get_artist_detail(key)
-            artist_cache.set(key, detail_dict)
-            return ArtistDetailResponse(**detail_dict)
+            detail = await artist_cache.get_or_load(key.lower(), lambda: base_resolver.get_artist_detail(key))
+            return ArtistDetailResponse(**detail)
         except Exception as error:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
@@ -234,10 +211,10 @@ def create_app(
         dependencies=[Depends(require_api_token)],
     )
     async def get_radio(
-        video_id: str = Path(pattern=r"^[A-Za-z0-9_-]{11}$"),
+        video_id: str = Path(pattern=VIDEO_ID_PATTERN),
     ) -> RadioResponse:
         try:
-            return RadioResponse(items=await radio_cache.get(video_id, lambda: base_resolver.radio(video_id)))
+            return RadioResponse(items=await radio_cache.get_or_load(video_id, lambda: base_resolver.radio(video_id)))
         except Exception as error:
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
@@ -277,43 +254,25 @@ def create_app(
             if value := request.headers.get(name):
                 headers[name] = value
 
-        client: httpx.AsyncClient = request.app.state.upstream_client
-
         if head_only:
-            probe_request = client.build_request(
-                "GET",
-                audio.upstream_url,
-                headers={**headers, "Range": "bytes=0-0"},
-            )
-            try:
-                probe_response = await client.send(probe_request, stream=True)
-            except httpx.RequestError as error:
-                raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="El origen de audio no respondió.") from error
+            # HEAD se responde con una sonda GET de 1 byte (clave en minúsculas: sustituye el Range del cliente).
+            headers["range"] = "bytes=0-0"
 
-            try:
-                if probe_response.status_code not in (200, 206):
-                    raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="El origen rechazó la reproducción.")
-                response_headers = _forwarded_response_headers(probe_response, audio.content_type)
-                response_headers.setdefault("accept-ranges", "bytes")
-                return Response(status_code=status.HTTP_200_OK, headers=response_headers)
-            finally:
-                await probe_response.aclose()
-
-        upstream_request = client.build_request(
-            "GET",
-            audio.upstream_url,
-            headers=headers,
-        )
+        client: httpx.AsyncClient = request.app.state.upstream_client
         try:
-            upstream = await client.send(upstream_request, stream=True)
+            upstream = await client.send(client.build_request("GET", audio.upstream_url, headers=headers), stream=True)
         except httpx.RequestError as error:
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="El origen de audio no respondió.") from error
 
-        response_headers = _forwarded_response_headers(upstream, audio.content_type)
-
-        if upstream.status_code not in (200, 206, 416):
+        if upstream.status_code not in ((200, 206) if head_only else (200, 206, 416)):
             await upstream.aclose()
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="El origen rechazó la reproducción.")
+
+        response_headers = _forwarded_response_headers(upstream, audio.content_type)
+        if head_only:
+            await upstream.aclose()
+            response_headers.setdefault("accept-ranges", "bytes")
+            return Response(status_code=status.HTTP_200_OK, headers=response_headers)
 
         return StreamingResponse(
             upstream.aiter_raw(),

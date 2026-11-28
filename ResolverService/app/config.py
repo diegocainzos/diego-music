@@ -15,8 +15,10 @@ DEFAULT_YTDLP_PLAYER_CLIENTS: Final = ("android_vr", "android_music", "default")
 _PLAYER_CLIENT_PATTERN: Final = re.compile(r"^-?[a-z0-9_]+$")
 
 
-def ytdlp_extractor_args(player_clients: tuple[str, ...]) -> str:
-    return "youtube:player_client=" + ",".join(player_clients)
+def ytdlp_source_args(player_clients: tuple[str, ...], cookies_file: Path | None, target: str) -> list[str]:
+    """Opciones comunes a toda llamada de yt-dlp que contacta YouTube; el destino va siempre tras `--`."""
+    cookies = ["--cookies", str(cookies_file)] if cookies_file is not None else []
+    return ["--extractor-args", "youtube:player_client=" + ",".join(player_clients), *cookies, "--", target]
 
 
 class ConfigurationError(RuntimeError):
@@ -59,7 +61,7 @@ class Settings:
         if self.cookies_file is not None and not self.cookies_file.is_file():
             raise ConfigurationError("YTDLP_COOKIES_FILE no apunta a un archivo legible.")
         if not self.ytdlp_player_clients or not all(
-            _PLAYER_CLIENT_PATTERN.match(client) for client in self.ytdlp_player_clients
+            _PLAYER_CLIENT_PATTERN.fullmatch(client) for client in self.ytdlp_player_clients
         ):
             raise ConfigurationError("YTDLP_PLAYER_CLIENTS debe ser una lista de clientes separados por comas.")
         if not 0 <= self.resolution_cache_max_entries <= 10_000:
@@ -78,10 +80,6 @@ class Settings:
             raise ConfigurationError("AUDIO_CACHE_DIR es obligatorio cuando la caché persistente está activa.")
 
         object.__setattr__(self, "public_base_url", self.public_base_url.rstrip("/"))
-
-    @property
-    def ytdlp_extractor_args(self) -> str:
-        return ytdlp_extractor_args(self.ytdlp_player_clients)
 
     @classmethod
     def from_environment(cls) -> "Settings":

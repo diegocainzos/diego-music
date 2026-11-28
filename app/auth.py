@@ -26,18 +26,18 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     except Exception:
         return False
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(data: dict) -> str:
     """Crea un JWT token firmado."""
-    to_encode = data.copy()
     now = datetime.now(timezone.utc)
-    if expires_delta:
-        expire = now + expires_delta
-    else:
-        expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    
-    to_encode.update({"exp": expire, "iat": now})
-    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    return encoded_jwt
+    expire = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    return jwt.encode({**data, "exp": expire, "iat": now}, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+def decode_user_id(token: str) -> Optional[int]:
+    """Id de usuario de un JWT válido; None si la firma, la expiración o `sub` no son válidos."""
+    try:
+        return int(jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])["sub"])
+    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+        return None
 
 def get_current_user(
     token: str = Depends(oauth2_scheme),
@@ -49,10 +49,8 @@ def get_current_user(
         detail="No se pudieron validar las credenciales de autenticación",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, TypeError, ValueError):
+    user_id = decode_user_id(token)
+    if user_id is None:
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()

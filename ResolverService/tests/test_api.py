@@ -71,6 +71,19 @@ def test_resolve_requires_valid_bearer_before_invoking_resolver() -> None:
     assert resolver.calls == []
 
 
+def test_non_ascii_bearer_is_rejected_with_401() -> None:
+    resolver = FakeResolver(audio())
+    with TestClient(create_app(settings(), resolver=resolver)) as client:
+        response = client.post(
+            "/v1/audio/resolve",
+            json={"videoId": "M7lc1UVf-VE"},
+            headers={"Authorization": "Bearer t\u00f6ken".encode("latin-1")},
+        )
+
+    assert response.status_code == 401
+    assert resolver.calls == []
+
+
 def test_resolve_rejects_invalid_video_id_before_invoking_resolver() -> None:
     resolver = FakeResolver(audio())
     with TestClient(create_app(settings(), resolver=resolver)) as client:

@@ -54,7 +54,6 @@ async def test_download_is_remuxed_atomic_and_reused_after_restart(tmp_path: Pat
     assert result.cached_path is not None
     assert result.cache_status == "disk"
     assert result.cached_path.read_bytes() == b"progressive:abcdefgh"
-    assert result.content_length == len(b"progressive:abcdefgh")
     # Sin temporales: solo queda el archivo final.
     assert directory_listing(tmp_path / "cache") == [f"{VIDEO_ID}.m4a"]
 
@@ -62,7 +61,7 @@ async def test_download_is_remuxed_atomic_and_reused_after_restart(tmp_path: Pat
     await restarted.initialize()
     persisted = await restarted.get(VIDEO_ID)
     assert persisted is not None
-    assert persisted.content_length == result.content_length
+    assert persisted.cached_path == result.cached_path
     assert len(ytdlp.calls) == 1
 
 
