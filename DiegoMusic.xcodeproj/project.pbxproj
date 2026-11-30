@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 56;
+	objectVersion = 63;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -135,7 +135,7 @@
 		47946ACDFDDF72BA88582DD4 /* UpNextWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpNextWindowTests.swift; sourceTree = "<group>"; };
 		483FBC446F537449BC6E00F4 /* PlaybackMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackMode.swift; sourceTree = "<group>"; };
 		4A394FA257C045422353CDC8 /* BackendAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendAPIClient.swift; sourceTree = "<group>"; };
-		4A76E261434655493B1ACB2A /* DiegoMusic.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DiegoMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4A76E261434655493B1ACB2A /* DiegoMusic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DiegoMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4BEA7E3666B9D4FE8698180D /* AuthClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthClientTests.swift; sourceTree = "<group>"; };
 		54DEFDB1DE5E4093054EB1E7 /* YouTubeDataServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeDataServiceTests.swift; sourceTree = "<group>"; };
 		58FE67E2E14640C50A4CF427 /* APIConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIConfiguration.swift; sourceTree = "<group>"; };
@@ -147,7 +147,7 @@
 		6C7431211BFD831BFE345787 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		709942D987B93296FD83DF02 /* PodcastStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastStoreTests.swift; sourceTree = "<group>"; };
 		74F1C27E5ECFD7F84D093D7C /* AudioResolverClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioResolverClient.swift; sourceTree = "<group>"; };
-		7B191B87FBB9C5DC4777FE6D /* DiegoMusicTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DiegoMusicTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B191B87FBB9C5DC4777FE6D /* DiegoMusicTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiegoMusicTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		80FDC15191972AAF39D79DE9 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		827B25FEADCC9E7A4C052B6A /* PodcastsLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastsLibraryView.swift; sourceTree = "<group>"; };
 		83425461F843FDD525B263B1 /* AuthGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthGateView.swift; sourceTree = "<group>"; };
@@ -531,9 +531,9 @@
 			productReference = 7B191B87FBB9C5DC4777FE6D /* DiegoMusicTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		BD0C6D01EBC60165A5863358 /* DiegoMusic */ = {
+		BD0C6D01EBC60165A5863358 /* xz cxz */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 33CE16CACB70A3EB02948E23 /* Build configuration list for PBXNativeTarget "DiegoMusic" */;
+			buildConfigurationList = 33CE16CACB70A3EB02948E23 /* Build configuration list for PBXNativeTarget "xz cxz" */;
 			buildPhases = (
 				8A9D5A981A52FB74D0F22141 /* Sources */,
 				CA0A02E6254C61868E4F7FAB /* Resources */,
@@ -542,7 +542,7 @@
 			);
 			dependencies = (
 			);
-			name = DiegoMusic;
+			name = "xz cxz";
 			packageProductDependencies = (
 			);
 			productName = DiegoMusic;
@@ -581,7 +581,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				BD0C6D01EBC60165A5863358 /* DiegoMusic */,
+				BD0C6D01EBC60165A5863358 /* xz cxz */,
 				B7B0D8E63407C6B5161319FF /* DiegoMusicTests */,
 			);
 		};
@@ -706,7 +706,7 @@
 /* Begin PBXTargetDependency section */
 		D65391E7560F9913D5CA1813 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = BD0C6D01EBC60165A5863358 /* DiegoMusic */;
+			target = BD0C6D01EBC60165A5863358 /* xz cxz */;
 			targetProxy = A72ED877C962AD29375ABAA8 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -948,7 +948,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		33CE16CACB70A3EB02948E23 /* Build configuration list for PBXNativeTarget "DiegoMusic" */ = {
+		33CE16CACB70A3EB02948E23 /* Build configuration list for PBXNativeTarget "xz cxz" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				48334C9423D641D8326463A5 /* Debug */,
