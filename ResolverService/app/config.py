@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import tempfile
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -19,6 +22,22 @@ def ytdlp_source_args(player_clients: tuple[str, ...], cookies_file: Path | None
     """Opciones comunes a toda llamada de yt-dlp que contacta YouTube; el destino va siempre tras `--`."""
     cookies = ["--cookies", str(cookies_file)] if cookies_file is not None else []
     return ["--extractor-args", "youtube:player_client=" + ",".join(player_clients), *cookies, "--", target]
+
+
+@contextmanager
+def writable_cookies(cookies_file: Path | None) -> Iterator[Path | None]:
+    """Copia 0600 desechable de las cookies: yt-dlp reescribe `--cookies` al salir y con el montaje `:ro`
+    termina con código 1 aunque haya resuelto. Una copia por llamada evita carreras entre procesos."""
+    if cookies_file is None:
+        yield None
+        return
+    fd, name = tempfile.mkstemp(prefix=".cookies-", suffix=".txt")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(cookies_file.read_bytes())
+        yield Path(name)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
 class ConfigurationError(RuntimeError):

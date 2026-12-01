@@ -5,12 +5,13 @@ import dataclasses
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 import re
 from typing import Any, Final, Literal, Mapping, Protocol
 from urllib.parse import parse_qs, urlsplit
 
-from .config import Settings, ytdlp_source_args
+from .config import Settings, writable_cookies, ytdlp_source_args
 from .models import VIDEO_ID_PATTERN
 
 
@@ -26,6 +27,24 @@ _ALLOWED_UPSTREAM_HEADERS = {
 
 VIDEO_ID: Final = re.compile(VIDEO_ID_PATTERN)
 AUDIO_FORMAT: Final = "bestaudio[ext=m4a][acodec^=mp4a]/bestaudio[ext=m4a]"
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+# stderr de yt-dlp -> categoría fija. El orden importa: la edad también dice "Sign in to confirm".
+_FAILURE_PATTERNS: Final = (
+    ("age_restricted", re.compile(r"confirm your age|age[- ]restricted|inappropriate for some users", re.I)),
+    ("geo_blocked", re.compile(r"available in your country|geo[- ]?restrict", re.I)),
+    ("bot_check", re.compile(r"not a bot", re.I)),
+    ("format_unavailable", re.compile(r"requested format is not available", re.I)),
+    ("unavailable", re.compile(r"video unavailable|private video|members[- ]only|live event|premieres in", re.I)),
+)
+_FAILURE_MESSAGES: Final = {
+    "age_restricted": "Esta pista tiene restricción de edad.",
+    "geo_blocked": "Esta pista no está disponible en la región del servidor.",
+    "bot_check": "YouTube ha bloqueado temporalmente el resolutor. Inténtalo más tarde.",
+    "format_unavailable": "Este contenido no ofrece una pista M4A/AAC compatible.",
+    "unavailable": "Esta pista no está disponible (privada, eliminada o restringida).",
+}
 
 _DOWNLOAD_INFO_DROP: Final = frozenset({
     "formats",
@@ -65,7 +84,7 @@ class YTDLPResolver:
 
     async def resolve(self, video_id: str) -> ResolvedAudio:
         try:
-            returncode, stdout = await self._run(
+            returncode, stdout, stderr = await self._run(
                 "--no-playlist", "--format", AUDIO_FORMAT, target=f"https://www.youtube.com/watch?v={video_id}"
             )
         except OSError as error:
@@ -74,6 +93,11 @@ class YTDLPResolver:
             raise AudioResolutionError("La resolución de la pista agotó el tiempo disponible.") from error
 
         if returncode != 0:
+            reason = classify_failure(stderr)
+            # Solo id + categoría: el stderr crudo puede llevar URLs de Googlevideo o cabeceras.
+            _LOGGER.warning("resolve failed video_id=%s reason=%s", video_id, reason)
+            if reason in _FAILURE_MESSAGES:
+                raise AudioResolutionError(_FAILURE_MESSAGES[reason])
             raise AudioResolutionError()
         if len(stdout) > 5_000_000:
             raise AudioResolutionError("El resolutor devolvió una respuesta inesperada.")
@@ -161,7 +185,7 @@ class YTDLPResolver:
             "related": related,
         }
 
-    def _command(self, *options: str, target: str) -> list[str]:
+    def _command(self, *options: str, target: str, cookies_file: Path | None) -> list[str]:
         return [
             self.settings.ytdlp_binary,
             "--dump-single-json",
@@ -170,28 +194,31 @@ class YTDLPResolver:
             "--no-cache-dir",
             "--skip-download",
             *options,
-            *ytdlp_source_args(self.settings.ytdlp_player_clients, self.settings.cookies_file, target),
+            *ytdlp_source_args(self.settings.ytdlp_player_clients, cookies_file, target),
         ]
 
-    async def _run(self, *options: str, target: str) -> tuple[int | None, bytes]:
+    async def _run(self, *options: str, target: str) -> tuple[int | None, bytes, bytes]:
         """Ejecuta yt-dlp sin shell; lo mata si expira o se cancela. OSError y TimeoutError se propagan."""
-        process = await asyncio.create_subprocess_exec(
-            *self._command(*options, target=target),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-        )
-        try:
-            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=self.settings.resolve_timeout_seconds)
-        finally:
-            if process.returncode is None:
-                process.kill()
-                await process.wait()
-        return process.returncode, stdout
+        with writable_cookies(self.settings.cookies_file) as cookies_file:
+            process = await asyncio.create_subprocess_exec(
+                *self._command(*options, target=target, cookies_file=cookies_file),
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                stdout, stderr = await asyncio.wait_for(
+                    process.communicate(), timeout=self.settings.resolve_timeout_seconds
+                )
+            finally:
+                if process.returncode is None:
+                    process.kill()
+                    await process.wait()
+        return process.returncode, stdout, stderr
 
     async def _flat_entries(self, *options: str, target: str, failure: str) -> list[dict[str, Any]]:
         """Entradas de una lista plana (búsqueda o Mix); [] si yt-dlp falla o devuelve algo inesperado."""
         try:
-            returncode, stdout = await self._run("--flat-playlist", *options, target=target)
+            returncode, stdout, _ = await self._run("--flat-playlist", *options, target=target)
         except (OSError, TimeoutError) as error:
             raise AudioResolutionError(failure) from error
         if returncode != 0 or not stdout:
@@ -238,6 +265,12 @@ class YTDLPResolver:
             content_type="audio/mp4",
             upstream_expires_at=_expiration_from_url(upstream_url),
         )
+
+
+def classify_failure(stderr: bytes) -> str:
+    """Categoría fija de un fallo de yt-dlp; nunca devuelve texto del stderr."""
+    text = stderr[-16_384:].decode("utf-8", "replace")
+    return next((reason for reason, pattern in _FAILURE_PATTERNS if pattern.search(text)), "other")
 
 
 def _expiration_from_url(url: str) -> datetime | None:

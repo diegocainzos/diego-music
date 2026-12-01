@@ -23,8 +23,14 @@ with (here / "{name}.calls").open("a", encoding="utf-8") as calls:
 if config["payload_hex"] is not None and "-o" in args:
     template = args[args.index("-o") + 1]
     pathlib.Path(template.replace("%(ext)s", "m4a")).write_bytes(bytes.fromhex(config["payload_hex"]))
+if "--cookies" in args:
+    # Como el real: reescribe el fichero de cookies al terminar (falla si es de solo lectura).
+    with open(args[args.index("--cookies") + 1], "a", encoding="utf-8") as cookies:
+        cookies.write("# saved by yt-dlp\\n")
 sys.stdout.write(config["stdout"])
 sys.stdout.flush()
+sys.stderr.write(config["stderr"])
+sys.stderr.flush()
 time.sleep(config["sleep"])
 sys.exit(config["exit_code"])
 """
@@ -85,6 +91,7 @@ def fake_ytdlp(
     exit_code: int = 0,
     sleep: float = 0.0,
     stdout: str = "",
+    stderr: str = "",
     name: str = "fake-yt-dlp",
 ) -> FakeBinary:
     """`yt-dlp` falso: escribe `payload` en la plantilla `-o` (con `%(ext)s` -> `m4a`) y termina con `exit_code`."""
@@ -97,6 +104,7 @@ def fake_ytdlp(
             "exit_code": exit_code,
             "sleep": sleep,
             "stdout": stdout,
+            "stderr": stderr,
         },
     )
 

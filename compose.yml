@@ -49,6 +49,11 @@ services:
     volumes:
       - audio_cache:/var/cache/diegomusic
       - db_data:/service/data
+      # Cookies de YouTube para yt-dlp (antibot/restricción de edad). Solo lectura;
+      # el fichero vive en ResolverService/.secrets/cookies.txt (no versionado).
+      # Si no existe, el servicio arranca igual porque YTDLP_COOKIES_FILE no se
+      # define hasta que el fichero está en su sitio (ver README).
+      - ./ResolverService/.secrets:/run/secrets:ro
 
   web:
     build:

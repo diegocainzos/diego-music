@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from typing import Final
 
-from .config import DEFAULT_YTDLP_PLAYER_CLIENTS, ytdlp_source_args
+from .config import DEFAULT_YTDLP_PLAYER_CLIENTS, writable_cookies, ytdlp_source_args
 from .resolver import AUDIO_FORMAT, VIDEO_ID, ResolvedAudio
 
 
@@ -123,13 +123,16 @@ class PersistentAudioCache:
 
                     info_path = Path(await asyncio.to_thread(_write_info))
 
-                returncode = await self._run(
-                    self._ytdlp_command(
-                        video_id,
-                        self.directory / f"{stem}.%(ext)s",
-                        info_path=info_path,
+                # Con --load-info-json no se pasan cookies, así que no hace falta copia.
+                with writable_cookies(None if info_path is not None else self.cookies_file) as cookies_file:
+                    returncode = await self._run(
+                        self._ytdlp_command(
+                            video_id,
+                            self.directory / f"{stem}.%(ext)s",
+                            info_path=info_path,
+                            cookies_file=cookies_file,
+                        )
                     )
-                )
                 if returncode != 0 or not await asyncio.to_thread(self._is_within_limits, downloaded):
                     return
                 # Los fMP4 de YouTube declaran la duración en mvhd Y en los
@@ -160,6 +163,7 @@ class PersistentAudioCache:
         video_id: str,
         output_template: Path,
         info_path: Path | None = None,
+        cookies_file: Path | None = None,
     ) -> list[str]:
         common = [
             self.ytdlp_binary,
@@ -179,7 +183,7 @@ class PersistentAudioCache:
             "--no-playlist",
             "-f",
             AUDIO_FORMAT,
-            *ytdlp_source_args(self.player_clients, self.cookies_file, f"https://www.youtube.com/watch?v={video_id}"),
+            *ytdlp_source_args(self.player_clients, cookies_file, f"https://www.youtube.com/watch?v={video_id}"),
         ]
 
     async def _defragment(self, source: Path) -> Path | None:

@@ -348,6 +348,86 @@ async def test_radio_oserror_raises_audio_resolution_error() -> None:
         await resolver.radio("M7lc1UVf-VE")
 
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stderr", "reason", "message"),
+    [
+        ("ERROR: [youtube] x: Sign in to confirm your age.", "age_restricted", "Esta pista tiene restricción de edad."),
+        (
+            "ERROR: [youtube] x: The uploader has not made this video available in your country",
+            "geo_blocked",
+            "Esta pista no está disponible en la región del servidor.",
+        ),
+        (
+            "ERROR: [youtube] x: Sign in to confirm you\u2019re not a bot.",
+            "bot_check",
+            "YouTube ha bloqueado temporalmente el resolutor. Inténtalo más tarde.",
+        ),
+        (
+            "ERROR: [youtube] x: Requested format is not available.",
+            "format_unavailable",
+            "Este contenido no ofrece una pista M4A/AAC compatible.",
+        ),
+        (
+            "ERROR: [youtube] x: Private video. Sign in if you've been granted access",
+            "unavailable",
+            "Esta pista no está disponible (privada, eliminada o restringida).",
+        ),
+        ("OSError: [Errno 30] Read-only file system", "other", "No se pudo resolver una pista de audio compatible."),
+    ],
+)
+async def test_resolve_failure_is_classified_without_raw_stderr(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, stderr: str, reason: str, message: str
+) -> None:
+    resolver = resolver_using(fake_ytdlp(tmp_path, payload=None, exit_code=1, stderr=stderr).path)
+
+    with caplog.at_level("WARNING", logger="app.resolver"), pytest.raises(AudioResolutionError) as raised:
+        await resolver.resolve("M7lc1UVf-VE")
+
+    assert raised.value.public_message == message
+    assert caplog.messages == [f"resolve failed video_id=M7lc1UVf-VE reason={reason}"]
+
+
+@pytest.mark.asyncio
+async def test_resolve_failure_never_leaks_upstream_urls(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    secret_url = "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&sig=SECRETSIG"
+    stderr = f"ERROR: unable to download {secret_url}\nHTTP Error 403: Forbidden"
+    resolver = resolver_using(fake_ytdlp(tmp_path, payload=None, exit_code=1, stderr=stderr).path)
+
+    with caplog.at_level("DEBUG"), pytest.raises(AudioResolutionError) as raised:
+        await resolver.resolve("M7lc1UVf-VE")
+
+    for leaked in ("googlevideo", "SECRETSIG", "videoplayback"):
+        assert leaked not in raised.value.public_message
+        assert leaked not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_resolve_with_read_only_cookies_passes_a_disposable_copy(tmp_path: Path) -> None:
+    """Regresión 2026-12-01: yt-dlp reescribe --cookies al salir y con el montaje :ro acababa en código 1."""
+    info = {"url": "https://rr1.googlevideo.com/videoplayback?expire=1893456000", "ext": "m4a", "acodec": "mp4a.40.2"}
+    ytdlp = fake_ytdlp(tmp_path / "bin", payload=None, stdout=json.dumps(info))
+    cookies = tmp_path / "cookies.txt"
+    cookies.write_text("# Netscape HTTP Cookie File\n")
+    resolver = YTDLPResolver(
+        Settings(
+            api_token="test-token-with-at-least-thirty-two-characters",
+            public_base_url="https://audio.example.test",
+            ytdlp_binary=str(ytdlp.path),
+            cookies_file=cookies,
+        )
+    )
+
+    await resolver.resolve("M7lc1UVf-VE")
+
+    (arguments,) = ytdlp.calls
+    copy = Path(arguments[arguments.index("--cookies") + 1])
+    assert copy != cookies
+    assert not copy.exists()
+    assert cookies.read_text() == "# Netscape HTTP Cookie File\n"
+
+
 @pytest.mark.network
 @pytest.mark.asyncio
 async def test_real_video_resolves_to_googlevideo_m4a() -> None:

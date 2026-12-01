@@ -1,6 +1,7 @@
 # Credenciales locales
 .env
 Config/Secrets.xcconfig
+ResolverService/.secrets/
 
 # Dependencias, herramientas y artefactos locales de Pi
 .pi/npm/

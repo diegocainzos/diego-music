@@ -79,7 +79,11 @@ async def test_ytdlp_runs_without_shell_using_a_fixed_url(tmp_path: Path) -> Non
     assert arguments[-2:] == ["--", f"https://www.youtube.com/watch?v={VIDEO_ID}"]
     assert "--no-playlist" in arguments
     assert "--no-cache-dir" in arguments
-    assert arguments[arguments.index("--cookies") + 1] == str(cookies)
+    # yt-dlp reescribe --cookies al salir: recibe una copia desechable y el original (montaje :ro) no se toca.
+    copy = Path(arguments[arguments.index("--cookies") + 1])
+    assert copy != cookies
+    assert not copy.exists()
+    assert cookies.read_text() == "# cookies de prueba"
     output_template = Path(arguments[arguments.index("-o") + 1])
     assert output_template.parent == tmp_path / "cache"
     assert output_template.name.startswith(f".{VIDEO_ID}.")
