@@ -10,6 +10,8 @@ final class AppEnvironment: ObservableObject {
     static weak var shared: AppEnvironment?
 
     @Published var authState: AuthState = .unauthenticated
+    /// Estado de la configuración del resolutor y del token frente al VPS (ver `checkResolver()`).
+    @Published private(set) var resolverCheck: ResolverCheck = .unchecked
 
     let youtubeService: any YouTubeDataServicing
     let queue: PlaybackQueue
@@ -22,6 +24,8 @@ final class AppEnvironment: ObservableObject {
     let authClient: AuthClient
     let backendClient: BackendAPIClient
     let tokenManager: KeychainTokenManager
+    private let resolverConfig: AudioResolverConfiguration?
+    private let transport: any HTTPTransport
     private var cancellables = Set<AnyCancellable>()
 
     init(
@@ -35,7 +39,18 @@ final class AppEnvironment: ObservableObject {
         let queue = PlaybackQueue()
         let playbackSettings = PlaybackSettings(libraryStore: library)
 
-        let resolverConfig = try? AudioResolverConfiguration.live()
+        let resolverConfig: AudioResolverConfiguration?
+        var initialCheck = ResolverCheck.unchecked
+        do {
+            resolverConfig = try AudioResolverConfiguration.live()
+        } catch {
+            resolverConfig = nil
+            initialCheck = .misconfigured(
+                (error as? LocalizedError)?.errorDescription ?? "La configuración del servicio de audio no es válida."
+            )
+        }
+        self.resolverConfig = resolverConfig
+        self.transport = transport
         let resolver: any AudioStreamResolving
         if let resolverConfig {
             resolver = AudioResolverClient(configuration: resolverConfig, transport: transport)
@@ -79,11 +94,13 @@ final class AppEnvironment: ObservableObject {
             player.restorePlayback(to: restore.item, at: restore.seconds)
         }
         player.onTrackStarted = { [weak self] item in self?.recordPlay(item) }
+        resolverCheck = initialCheck
         Self.shared = self
 
         // Configurar sincronización en tiempo real desde LibraryStore hacia el Backend
         setupRealtimeLibrarySync(library: library, tokenManager: manager, backendClient: self.backendClient)
 
+        Task { @MainActor [weak self] in await self?.checkResolver() }
         Task { @MainActor [library] in
             await checkInitialAuthState()
             seedDefaultShowsIfNeeded(store: library)
@@ -244,6 +261,17 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
+    // MARK: - Verificación del resolutor
+
+    /// Comprueba que el VPS acepta el token compilado, sin exponerlo. Se llama al arrancar y tras iniciar sesión.
+    func checkResolver() async {
+        guard let resolverConfig else { return }  // `.misconfigured` ya fijado en init
+        let result = await AudioResolverClient.verifyCredential(configuration: resolverConfig, transport: transport)
+        // Sin red no se pisa un resultado concluyente anterior.
+        if result == .unreachable, resolverCheck == .ok || resolverCheck == .tokenRejected { return }
+        resolverCheck = result
+    }
+
     // MARK: - Autenticación y Sincronización Backend
 
     func checkInitialAuthState() async {
@@ -270,6 +298,7 @@ final class AppEnvironment: ObservableObject {
             try tokenManager.saveToken(response.accessToken)
             let user = try await authClient.fetchMe(token: response.accessToken)
             authState = .authenticated(user)
+            Task { await checkResolver() }
             await syncAllUserDataWithBackend()
         } catch {
             authState = .unauthenticated
@@ -284,6 +313,7 @@ final class AppEnvironment: ObservableObject {
             try tokenManager.saveToken(response.accessToken)
             let user = try await authClient.fetchMe(token: response.accessToken)
             authState = .authenticated(user)
+            Task { await checkResolver() }
             await syncAllUserDataWithBackend()
         } catch {
             authState = .unauthenticated

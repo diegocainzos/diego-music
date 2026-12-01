@@ -144,6 +144,15 @@ def create_app(
     async def health() -> HealthResponse:
         return HealthResponse()
 
+    # Comprobación barata de la credencial: 204 si el token es válido, 401 si no. No toca yt-dlp.
+    @app.get(
+        "/v1/audio/ping",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def ping() -> Response:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
     @app.post(
         "/v1/audio/resolve",
         response_model=ResolveResponse,

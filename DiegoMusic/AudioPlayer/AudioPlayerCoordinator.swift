@@ -434,11 +434,18 @@ final class AudioPlayerCoordinator: ObservableObject {
             } catch {
                 guard generation == loadGeneration else { return }
                 playbackState = .failed
-                errorMessage = (error as? LocalizedError)?.errorDescription
-                    ?? "No se pudo preparar esta canción."
+                errorMessage = Self.playbackErrorMessage(for: error)
                 updateNowPlayingInfo(item: item)
             }
         }
+    }
+
+    /// Mensaje saneado para la UI con la categoría del fallo delante (p. ej. «CREDENCIAL RECHAZADA: …»).
+    nonisolated static func playbackErrorMessage(for error: Error) -> String {
+        if let error = error as? AudioResolverServiceError, let description = error.errorDescription {
+            return "\(error.category): \(description)"
+        }
+        return (error as? LocalizedError)?.errorDescription ?? "No se pudo preparar esta canción."
     }
 
     private func observeQueueForPrefetch() {
@@ -486,7 +493,7 @@ final class AudioPlayerCoordinator: ObservableObject {
     private func handlePlaybackFailure(for item: MediaItem) {
         guard automaticRetryAvailable else {
             playbackState = .failed
-            errorMessage = "AVPlayer no pudo abrir la pista entregada por el VPS."
+            errorMessage = "REPRODUCCIÓN: AVPlayer no pudo abrir la pista entregada por el VPS."
             updateNowPlayingInfo()
             return
         }
@@ -646,7 +653,7 @@ final class AudioPlayerCoordinator: ObservableObject {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         } catch {
-            errorMessage = "iOS no pudo preparar la sesión de audio en segundo plano."
+            errorMessage = "SESIÓN DE AUDIO: iOS no pudo preparar la sesión de audio en segundo plano."
         }
         configureRemoteCommands()
 
@@ -673,7 +680,7 @@ final class AudioPlayerCoordinator: ObservableObject {
             return true
         } catch {
             playbackState = .failed
-            errorMessage = "iOS no pudo activar la sesión de audio en segundo plano."
+            errorMessage = "SESIÓN DE AUDIO: iOS no pudo activar la sesión de audio en segundo plano."
             return false
         }
         #else

@@ -111,7 +111,7 @@ Cambio de referencia: `openspec/changes/android-donda-client/`.
 
 - Port 1:1 del cliente Swift: un único ExoPlayer en `PlayerCoordinator` con una pista cargada; la cola vive en `PlaybackQueue`. `PlaybackService` solo lo publica en una `MediaSession` (música: anterior/siguiente; episodio: −15/+30).
 - Room replica las entidades de Core Data; `LibraryStore` es síncrono y publica `StateFlow`.
-- El APK **no** lleva `AUDIO_RESOLVER_API_TOKEN`: `/v1/*` usa el JWT del usuario. `YOUTUBE_DATA_KEY` sí va dentro y se envía con `X-Android-Package`/`X-Android-Cert` para poder restringirla.
+- El APK **no** lleva `DIEGOMUSIC_API_TOKEN`: `/v1/*` usa el JWT del usuario. `YOUTUBE_DATA_KEY` sí va dentro y se envía con `X-Android-Package`/`X-Android-Cert` para poder restringirla.
 - Interfaz Donda con los mismos tokens que `DesignSystem.swift` (`ui/theme/Donda.kt`).
 
 ### Cliente web (`web/`)

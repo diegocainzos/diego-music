@@ -125,7 +125,7 @@ Crea `./.env` en la raíz del proyecto:
 ```dotenv
 YOUTUBE_DATA_KEY=CLAVE_1,CLAVE_2
 AUDIO_RESOLVER_BASE_URL=https://music.diegocainzos.cv
-AUDIO_RESOLVER_API_TOKEN=TU_TOKEN_SECRETO_DE_AL_MENOS_32_CARACTERES
+DIEGOMUSIC_API_TOKEN=EL_MISMO_VALOR_QUE_EN_ResolverService/.env
 ```
 
 Genera el proyecto Xcode sin exponer secretos:
@@ -133,6 +133,21 @@ Genera el proyecto Xcode sin exponer secretos:
 ```bash
 ./scripts/generate-project.sh
 ```
+
+`generate-secrets.sh` (lo llama `generate-project.sh`) crea `Config/Secrets.xcconfig` y falla con un mensaje claro si falta una variable obligatoria, si conserva un valor de ejemplo o si tiene un formato inválido. Además, el target `DiegoMusic` tiene la fase «Verificar Secrets.xcconfig», que aborta la compilación si `Config/Secrets.xcconfig` falta o trae placeholders (en CI, con `CI=true`, solo avisa).
+
+| Variable | Dónde vive | ¿Obligatoria? | Formato | Si falta o no coincide |
+| --- | --- | --- | --- | --- |
+| `YOUTUBE_DATA_KEY` | Cliente: `./.env` → `Config/Secrets.xcconfig` (iOS/macOS y APK) | Sí | Una o varias claves de YouTube Data API v3 separadas por comas | `generate-secrets.sh` y la compilación fallan. Si la clave no es válida o se agota la cuota, la búsqueda y el catálogo devuelven error. |
+| `AUDIO_RESOLVER_BASE_URL` | Cliente: `./.env` → `Config/Secrets.xcconfig` (iOS/macOS y APK) | Sí | URL `https://` sin query ni fragmento | `generate-secrets.sh` y la compilación fallan. Si la app se compila sin ella, Ajustes y la pantalla de acceso avisan de «Resolutor pendiente de configuración» y no se puede iniciar sesión ni reproducir. |
+| `DIEGOMUSIC_API_TOKEN` | Cliente (`./.env` → `Config/Secrets.xcconfig`, solo iOS/macOS) **y** servidor (`ResolverService/.env`) | Sí, en los dos | 32 caracteres o más de `[A-Za-z0-9._~-]` (`openssl rand -hex 32`) | Si falta: igual que la URL. Si no coincide con el servidor, al arrancar y al iniciar sesión la app llama a `GET /v1/audio/ping` (401) y Ajustes muestra «El token de esta app no coincide con el servidor…». Al reproducir aparece «CREDENCIAL RECHAZADA: …». En el servidor, si falta o tiene menos de 32 caracteres, el servicio no arranca. |
+| `RESOLVER_DOMAIN` | Servidor: `ResolverService/.env` | Sí | Dominio público servido por Traefik | Traefik no enruta y la app avisa de «VPS sin respuesta». |
+| `SECRET_KEY` | Servidor: `ResolverService/.env` | Sí | 32 caracteres o más | El servicio no arranca. Si cambia, se cierran todas las sesiones de usuario. |
+| `SEED_DEMO_DATA` | Servidor | No (`false`) | `true`, `1` o `yes` | Sin ella no se crea el usuario demo. |
+| `YTDLP_PLAYER_CLIENTS`, `YTDLP_COOKIES_FILE` | Servidor | No | Ver `ResolverService/README.md` | Valores por defecto de `yt-dlp`. Las pistas que exigen identidad fallan con «RECHAZADA POR EL VPS: …». |
+| Resto de `ResolverService/.env.example` (TTL, timeouts, cachés) | Servidor | No | Enteros o segundos | Se usan los valores por defecto. |
+
+Migración: `DIEGOMUSIC_API_TOKEN` es ahora el único nombre del token. Si tu `.env` aún usa `AUDIO_RESOLVER_API_TOKEN`, `generate-secrets.sh` lo acepta como alias con un aviso: renómbralo y vuelve a ejecutar `./scripts/generate-project.sh`.
 
 ### 2. Despliegue en VPS (Docker Compose)
 

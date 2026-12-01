@@ -33,6 +33,26 @@ targets:
       - path: DiegoMusic
         excludes:
           - "**/*.md"
+    preBuildScripts:
+      - name: Verificar Secrets.xcconfig
+        basedOnDependencyAnalysis: false
+        # Lee los build settings ya expandidos (no el archivo) y nunca imprime valores.
+        script: |
+          level=error
+          # CI compila y prueba sin credenciales reales.
+          [ "${CI:-}" = "true" ] && level=warning
+          status=0
+          for name in YOUTUBE_DATA_KEY AUDIO_RESOLVER_BASE_URL DIEGOMUSIC_API_TOKEN; do
+            value="$(printenv "$name" || true)"
+            case "$value" in
+              "") problem="falta o está vacía" ;;
+              *'$('*|REEMPLAZAR*) problem="conserva un valor de ejemplo" ;;
+              *) continue ;;
+            esac
+            echo "$level: $name $problem en Config/Secrets.xcconfig. Rellena .env y ejecuta ./scripts/generate-secrets.sh (README, «Variables de entorno»)."
+            [ "$level" = error ] && status=1
+          done
+          exit $status
     info:
       path: Config/Info.plist
       properties:
@@ -43,7 +63,7 @@ targets:
         NSHumanReadableCopyright: "Proyecto educativo privado"
         YOUTUBE_DATA_KEY: $(YOUTUBE_DATA_KEY)
         AUDIO_RESOLVER_BASE_URL: $(AUDIO_RESOLVER_BASE_URL)
-        AUDIO_RESOLVER_API_TOKEN: $(AUDIO_RESOLVER_API_TOKEN)
+        DIEGOMUSIC_API_TOKEN: $(DIEGOMUSIC_API_TOKEN)
         UIBackgroundModes:
           - audio
         UILaunchScreen: {}

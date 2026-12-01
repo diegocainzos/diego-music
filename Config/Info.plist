@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>AUDIO_RESOLVER_API_TOKEN</key>
-	<string>$(AUDIO_RESOLVER_API_TOKEN)</string>
 	<key>AUDIO_RESOLVER_BASE_URL</key>
 	<string>$(AUDIO_RESOLVER_BASE_URL)</string>
 	<key>CFBundleDevelopmentRegion</key>
@@ -24,6 +22,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>DIEGOMUSIC_API_TOKEN</key>
+	<string>$(DIEGOMUSIC_API_TOKEN)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
 	<key>NSHumanReadableCopyright</key>

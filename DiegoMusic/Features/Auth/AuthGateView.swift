@@ -47,6 +47,16 @@ struct AuthGateView: View {
                             .padding(.horizontal, 32)
                     }
 
+                    // Sin resolutor válido el login no puede funcionar: se avisa antes de intentarlo.
+                    if let warning = environment.resolverCheck.warning {
+                        Label(warning, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(DiegoTheme.textPrimary)
+                            .padding(12)
+                            .overlay(Rectangle().stroke(DiegoTheme.outline, lineWidth: 1))
+                            .padding(.horizontal, 24)
+                    }
+
                     // Selector de Pestaña (Login / Registro)
                     Picker("Autenticación", selection: $selectedTab) {
                         ForEach(AuthTab.allCases) { tab in

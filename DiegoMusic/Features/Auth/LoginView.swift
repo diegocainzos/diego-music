@@ -52,6 +52,13 @@ struct LoginView: View {
                                 .overlay(Rectangle().stroke(DiegoTheme.outline, lineWidth: 1))
                         }
 
+                        if let warning = environment.resolverCheck.warning {
+                            Label(warning, systemImage: "exclamationmark.triangle")
+                                .font(.caption)
+                                .foregroundStyle(DiegoTheme.textPrimary)
+                                .padding(.vertical, 4)
+                        }
+
                         if let errorMessage {
                             Label(errorMessage, systemImage: "exclamationmark.triangle")
                                 .font(.caption)

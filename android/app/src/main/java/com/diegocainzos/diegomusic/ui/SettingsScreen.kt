@@ -112,7 +112,7 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                         if (app.resolverConfigured) {
                             "Las canciones se resuelven en tu VPS y se reproducen de forma nativa con Media3."
                         } else {
-                            "Añade AUDIO_RESOLVER_BASE_URL y AUDIO_RESOLVER_API_TOKEN a .env y vuelve a compilar la app."
+                            "Añade AUDIO_RESOLVER_BASE_URL a .env y vuelve a compilar la app."
                         },
                         size = 15.sp, color = c.textSecondary,
                     )

@@ -54,7 +54,7 @@ struct AudioResolverConfiguration: Equatable, Sendable {
     init(infoDictionary: [String: Any]) throws {
         let rawURL = (infoDictionary["AUDIO_RESOLVER_BASE_URL"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let token = (infoDictionary["AUDIO_RESOLVER_API_TOKEN"] as? String)?
+        let token = (infoDictionary["DIEGOMUSIC_API_TOKEN"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !rawURL.isEmpty, !token.isEmpty, !rawURL.contains("$("), !token.contains("$(") else {
             throw AudioResolverConfigurationError.missingConfiguration

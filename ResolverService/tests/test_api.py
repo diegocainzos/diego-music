@@ -71,6 +71,21 @@ def test_resolve_requires_valid_bearer_before_invoking_resolver() -> None:
     assert resolver.calls == []
 
 
+def test_ping_checks_token_without_resolving() -> None:
+    resolver = FakeResolver(audio())
+    with TestClient(create_app(settings(), resolver=resolver)) as client:
+        accepted = client.get("/v1/audio/ping", headers=authorization())
+        wrong = client.get("/v1/audio/ping", headers={"Authorization": f"Bearer {'x' * 40}"})
+        missing = client.get("/v1/audio/ping")
+
+    assert accepted.status_code == 204
+    assert accepted.content == b""
+    assert wrong.status_code == 401
+    assert missing.status_code == 401
+    assert API_TOKEN not in wrong.text
+    assert resolver.calls == []
+
+
 def test_non_ascii_bearer_is_rejected_with_401() -> None:
     resolver = FakeResolver(audio())
     with TestClient(create_app(settings(), resolver=resolver)) as client:

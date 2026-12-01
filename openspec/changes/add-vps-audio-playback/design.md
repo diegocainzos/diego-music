@@ -47,7 +47,7 @@ Alternativa descartada: devolver directamente la URL Googlevideo. Puede fallar c
 
 ### Configuración y autenticación
 
-El VPS leerá `DIEGOMUSIC_API_TOKEN` y `PUBLIC_BASE_URL` desde variables de entorno. El cliente leerá `AUDIO_RESOLVER_BASE_URL` y `AUDIO_RESOLVER_API_TOKEN` desde configuración local generada. El token será una cadena aleatoria de al menos 32 caracteres y se comparará en tiempo constante. La URL pública deberá ser HTTPS salvo en pruebas.
+El VPS leerá `DIEGOMUSIC_API_TOKEN` y `PUBLIC_BASE_URL` desde variables de entorno. El cliente leerá `AUDIO_RESOLVER_BASE_URL` y `DIEGOMUSIC_API_TOKEN` desde configuración local generada. El token será una cadena aleatoria de al menos 32 caracteres y se comparará en tiempo constante. La URL pública deberá ser HTTPS salvo en pruebas.
 
 El token incluido en una app privada reduce exposición accidental, pero no se considera secreto frente a alguien que controle el dispositivo. El servicio seguirá aplicando rate limiting en el reverse proxy y podrá rotarlo.
 

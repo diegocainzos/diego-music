@@ -47,19 +47,30 @@ struct SettingsView: View {
 
                     HStack(spacing: 8) {
                         Rectangle()
-                            .fill(resolverConfigured ? DiegoTheme.textPrimary : DiegoTheme.textSecondary)
+                            .fill(environment.resolverCheck == .ok ? DiegoTheme.textPrimary : DiegoTheme.textSecondary)
                             .frame(width: 8, height: 8)
-                        Text(resolverConfigured ? "Resolutor configurado" : "Resolutor pendiente de configuración")
+                        Text(resolverStatusTitle)
                             .font(.system(size: 14, weight: .regular))
                             .foregroundStyle(DiegoTheme.textPrimary)
                     }
-                    Text(
-                        resolverConfigured
-                            ? "Las canciones se resuelven en tu VPS y se reproducen de forma nativa con AVPlayer."
-                            : "Añade AUDIO_RESOLVER_BASE_URL y AUDIO_RESOLVER_API_TOKEN a .env y regenera el proyecto."
-                    )
-                    .font(.callout)
-                    .foregroundStyle(DiegoTheme.textSecondary)
+                    if let warning = environment.resolverCheck.warning {
+                        Label(warning, systemImage: "exclamationmark.triangle")
+                            .font(.callout)
+                            .foregroundStyle(DiegoTheme.textPrimary)
+                    } else {
+                        Text("Las canciones se resuelven en tu VPS y se reproducen de forma nativa con AVPlayer.")
+                            .font(.callout)
+                            .foregroundStyle(DiegoTheme.textSecondary)
+                    }
+                    if resolverConfigured {
+                        Button {
+                            Task { await environment.checkResolver() }
+                        } label: {
+                            Text("COMPROBAR CONEXIÓN")
+                                .dondaLabel()
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                    }
                     settingLine("Motor", value: "AVPlayer")
                     settingLine("Vídeo embebido", value: "Desactivado")
                     settingLine("URL y token", value: "Configuración local protegida")
@@ -224,6 +235,16 @@ struct SettingsView: View {
             }
         }
         .minimalCard()
+    }
+
+    private var resolverStatusTitle: String {
+        switch environment.resolverCheck {
+        case .ok: return "Resolutor verificado"
+        case .misconfigured: return "Resolutor pendiente de configuración"
+        case .tokenRejected: return "Token rechazado por el VPS"
+        case .unreachable: return "VPS sin respuesta (sin red o caído)"
+        case .unchecked: return resolverConfigured ? "Resolutor configurado (sin verificar)" : "Resolutor pendiente de configuración"
+        }
     }
 
     private func settingLine(_ title: String, value: String) -> some View {

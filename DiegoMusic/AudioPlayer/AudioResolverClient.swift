@@ -35,6 +35,39 @@ enum AudioResolverServiceError: LocalizedError, Equatable, Sendable {
             return "El servicio privado devolvió una respuesta no válida."
         }
     }
+
+    /// Categoría visible del fallo; se antepone al mensaje en la UI.
+    var category: String {
+        switch self {
+        case .notConfigured: return "NO CONFIGURADO"
+        case .invalidVideoID: return "ID NO VÁLIDO"
+        case .unauthorized: return "CREDENCIAL RECHAZADA"
+        case .rejected: return "RECHAZADA POR EL VPS"
+        case .unavailable: return "VPS NO DISPONIBLE"
+        case .invalidResponse: return "RESPUESTA NO VÁLIDA"
+        }
+    }
+}
+
+/// Resultado de comprobar la configuración local y el token contra el VPS (`GET /v1/audio/ping`).
+enum ResolverCheck: Equatable, Sendable {
+    case unchecked
+    case ok
+    case misconfigured(String)
+    case tokenRejected
+    case unreachable
+
+    /// Aviso accionable para Ajustes y la pantalla de acceso; nil si no hay nada que corregir.
+    var warning: String? {
+        switch self {
+        case let .misconfigured(reason):
+            return "\(reason) Define AUDIO_RESOLVER_BASE_URL y DIEGOMUSIC_API_TOKEN en .env, ejecuta scripts/generate-secrets.sh y vuelve a compilar."
+        case .tokenRejected:
+            return "El token de esta app no coincide con el servidor: regenera Config/Secrets.xcconfig con el DIEGOMUSIC_API_TOKEN del VPS y vuelve a compilar."
+        case .unchecked, .ok, .unreachable:
+            return nil
+        }
+    }
 }
 
 actor AudioResolverClient: AudioStreamResolving {
@@ -104,6 +137,28 @@ actor AudioResolverClient: AudioStreamResolving {
     func invalidate(videoID: String) async {
         descriptors.removeValue(forKey: videoID)
         inFlight.removeValue(forKey: videoID)?.task.cancel()
+    }
+
+    /// Comprueba que el VPS acepta el token sin resolver nada. Best-effort: sin red devuelve `.unreachable`.
+    static func verifyCredential(
+        configuration: AudioResolverConfiguration,
+        transport: any HTTPTransport
+    ) async -> ResolverCheck {
+        let endpoint = configuration.baseURL
+            .appendingPathComponent("v1")
+            .appendingPathComponent("audio")
+            .appendingPathComponent("ping")
+        var request = URLRequest(url: endpoint)
+        request.timeoutInterval = 10
+        request.setValue("Bearer \(configuration.apiToken)", forHTTPHeaderField: "Authorization")
+        guard let result = try? await transport.data(for: request) else { return .unreachable }
+        switch result.1.statusCode {
+        case 200...299: return .ok
+        case 401, 403: return .tokenRejected
+        case 500...599: return .unreachable
+        // 404: VPS anterior al endpoint de ping; no se puede concluir nada.
+        default: return .unchecked
+        }
     }
 
     private static func requestDescriptor(

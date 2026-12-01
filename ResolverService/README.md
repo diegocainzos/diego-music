@@ -83,7 +83,7 @@ Añade a `.env` en la raíz del proyecto, además de `YOUTUBE_DATA_KEY`:
 
 ```dotenv
 AUDIO_RESOLVER_BASE_URL=https://audio.example.com
-AUDIO_RESOLVER_API_TOKEN=EL_MISMO_TOKEN_PRIVADO
+DIEGOMUSIC_API_TOKEN=EL_MISMO_TOKEN_PRIVADO
 ```
 
 Después ejecuta:
@@ -92,7 +92,7 @@ Después ejecuta:
 ./scripts/generate-project.sh
 ```
 
-El token protege `POST /v1/audio/resolve`, `/v1/search`, `/v1/artist/{id}` y `GET /v1/radio/{video_id}` (radio Mix de YouTube, máximo 30 pistas). Las URLs de stream contienen capacidades aleatorias temporales y no deben registrarse.
+El token protege `GET /v1/audio/ping` (204 si el token es válido, 401 si no; la app lo usa para comprobar la credencial al arrancar), `POST /v1/audio/resolve`, `/v1/search`, `/v1/artist/{id}` y `GET /v1/radio/{video_id}` (radio Mix de YouTube, máximo 30 pistas). Las URLs de stream contienen capacidades aleatorias temporales y no deben registrarse.
 
 ## Operación
 
@@ -118,7 +118,7 @@ Para actualizar específicamente `yt-dlp`, cambia su versión en `ResolverServic
 1. Genera otro valor con `openssl rand -hex 32`.
 2. Sustituye `DIEGOMUSIC_API_TOKEN` en `ResolverService/.env`.
 3. Ejecuta `docker compose --file compose.yml up --detach --force-recreate resolver`.
-4. Actualiza `AUDIO_RESOLVER_API_TOKEN` en el `.env` local de DiegoMusic y regenera el proyecto.
+4. Actualiza `DIEGOMUSIC_API_TOKEN` en el `.env` local de DiegoMusic y regenera el proyecto.
 5. Reinstala la app en el iPhone.
 
 Las sesiones opacas existentes desaparecen al reiniciar; DiegoMusic invalida el descriptor y reintenta una vez. Los M4A del volumen permanecen disponibles.

@@ -6,7 +6,7 @@ final class AudioResolverConfigurationTests: XCTestCase {
         let configuration = try AudioResolverConfiguration(
             infoDictionary: [
                 "AUDIO_RESOLVER_BASE_URL": "https://audio.example.test/",
-                "AUDIO_RESOLVER_API_TOKEN": "test-token-with-at-least-thirty-two-characters",
+                "DIEGOMUSIC_API_TOKEN": "test-token-with-at-least-thirty-two-characters",
             ]
         )
 
@@ -24,7 +24,7 @@ final class AudioResolverConfigurationTests: XCTestCase {
             try AudioResolverConfiguration(
                 infoDictionary: [
                     "AUDIO_RESOLVER_BASE_URL": "http://audio.example.test",
-                    "AUDIO_RESOLVER_API_TOKEN": "test-token-with-at-least-thirty-two-characters",
+                    "DIEGOMUSIC_API_TOKEN": "test-token-with-at-least-thirty-two-characters",
                 ]
             )
         ) { error in
@@ -37,7 +37,7 @@ final class AudioResolverConfigurationTests: XCTestCase {
             try AudioResolverConfiguration(
                 infoDictionary: [
                     "AUDIO_RESOLVER_BASE_URL": "https://audio.example.test",
-                    "AUDIO_RESOLVER_API_TOKEN": "short",
+                    "DIEGOMUSIC_API_TOKEN": "short",
                 ]
             )
         ) { error in

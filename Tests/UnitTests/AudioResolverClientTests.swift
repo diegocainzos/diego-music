@@ -145,6 +145,46 @@ final class AudioResolverClientTests: XCTestCase {
         }
     }
 
+    func testVerifyCredentialPingsWithBearerAndMapsStatus() async throws {
+        let configuration = try AudioResolverConfiguration(
+            baseURL: XCTUnwrap(URL(string: "https://audio.example.test")),
+            apiToken: token
+        )
+        let expectations: [(Int, ResolverCheck)] = [(204, .ok), (401, .tokenRejected), (404, .unchecked), (503, .unreachable)]
+        for (statusCode, expected) in expectations {
+            let recorder = RequestRecorder()
+            let transport = RecordingHTTPTransport(statusCode: statusCode, data: Data(), recorder: recorder, delayNanoseconds: 0)
+            let result = await AudioResolverClient.verifyCredential(configuration: configuration, transport: transport)
+            XCTAssertEqual(result, expected, "HTTP \(statusCode)")
+            let recordedRequest = await recorder.lastRequest()
+            let request = try XCTUnwrap(recordedRequest)
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.url?.absoluteString, "https://audio.example.test/v1/audio/ping")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer \(token)")
+        }
+
+        let offline = await AudioResolverClient.verifyCredential(configuration: configuration, transport: FailingHTTPTransport())
+        XCTAssertEqual(offline, .unreachable)
+    }
+
+    func testResolverWarningsAreActionableAndSkipTransientStates() {
+        XCTAssertTrue(ResolverCheck.tokenRejected.warning?.contains("Config/Secrets.xcconfig") ?? false)
+        XCTAssertTrue(ResolverCheck.misconfigured("Falta.").warning?.contains("DIEGOMUSIC_API_TOKEN") ?? false)
+        XCTAssertNil(ResolverCheck.ok.warning)
+        XCTAssertNil(ResolverCheck.unreachable.warning)
+        XCTAssertNil(ResolverCheck.unchecked.warning)
+    }
+
+    func testPlaybackErrorMessageCarriesCategoryWithoutToken() {
+        let message = AudioPlayerCoordinator.playbackErrorMessage(for: AudioResolverServiceError.unauthorized)
+        XCTAssertTrue(message.hasPrefix("CREDENCIAL RECHAZADA: "))
+        XCTAssertFalse(message.contains(token))
+        XCTAssertEqual(
+            AudioPlayerCoordinator.playbackErrorMessage(for: AudioResolverServiceError.rejected("Formato no compatible.")),
+            "RECHAZADA POR EL VPS: Formato no compatible."
+        )
+    }
+
     private func makeClient(
         statusCode: Int,
         body: String,
@@ -205,5 +245,11 @@ private struct RecordingHTTPTransport: HTTPTransport {
             headerFields: ["Content-Type": "application/json"]
         )!
         return (data, response)
+    }
+}
+
+private struct FailingHTTPTransport: HTTPTransport {
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        throw URLError(.notConnectedToInternet)
     }
 }

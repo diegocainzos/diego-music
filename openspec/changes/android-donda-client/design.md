@@ -62,7 +62,7 @@ El JWT se guarda en `SharedPreferences` privadas; el respaldo está desactivado 
 
 ### 7. Credenciales
 
-`app/build.gradle.kts` lee `YOUTUBE_DATA_KEY`, `AUDIO_RESOLVER_BASE_URL` y `AUDIO_RESOLVER_API_TOKEN` del `.env` raíz (o de variables de entorno) y los inyecta en `BuildConfig`. Gradle no imprime esos valores. Igual que en iOS, quedan dentro del binario: el APK es de uso privado y no se distribuye.
+`app/build.gradle.kts` lee `YOUTUBE_DATA_KEY`, `AUDIO_RESOLVER_BASE_URL` y `DIEGOMUSIC_API_TOKEN` del `.env` raíz (o de variables de entorno) y los inyecta en `BuildConfig`. Gradle no imprime esos valores. Igual que en iOS, quedan dentro del binario: el APK es de uso privado y no se distribuye.
 
 ## Risks / Trade-offs
 

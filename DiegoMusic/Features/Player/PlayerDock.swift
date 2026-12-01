@@ -65,7 +65,7 @@ struct PlayerDock: View {
                         .foregroundStyle(DiegoTheme.textPrimary)
                         .lineLimit(1)
 
-                    Text(current.channelTitle)
+                    Text(player.errorMessage ?? current.channelTitle)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(DiegoTheme.textSecondary)
                         .lineLimit(1)
@@ -214,7 +214,7 @@ struct PlayerDock: View {
                 }
             }
             .onChange(of: player.errorMessage) { _, error in
-                if let error, error.localizedCaseInsensitiveContains("radio") {
+                if let error {
                     showToast(error)
                 }
             }
@@ -369,6 +369,16 @@ struct PlayerDock: View {
                 .foregroundStyle(DiegoTheme.textSecondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(1)
+
+            // El error queda fijo mientras dure; el toast solo avisa del cambio.
+            if let error = player.errorMessage {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(DiegoTheme.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity)
     }
